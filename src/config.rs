@@ -33,6 +33,21 @@ pub fn load() -> Result<AppConfig> {
     Ok(cfg)
 }
 
+pub fn expand_path(raw: &str) -> Result<PathBuf> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        anyhow::bail!("path is empty");
+    }
+    if raw == "~" {
+        return dirs::home_dir().context("cannot resolve home directory");
+    }
+    if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+        let home = dirs::home_dir().context("cannot resolve home directory")?;
+        return Ok(home.join(rest));
+    }
+    Ok(PathBuf::from(raw))
+}
+
 pub fn save(cfg: &AppConfig) -> Result<()> {
     let dir = home_dir()?;
     fs::create_dir_all(&dir)?;

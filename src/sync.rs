@@ -3,11 +3,54 @@ use crate::crypto::{self, SecretKey};
 use crate::gitops;
 use crate::keychain;
 use crate::store::{self, Manifest, ManifestEntry, SyncState};
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use chrono::Local;
 use std::collections::BTreeMap;
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug)]
+pub struct PushReport {
+    pub encrypted: usize,
+    pub unchanged: usize,
+    pub committed: bool,
+    pub remote_pushed: bool,
+}
+
+impl fmt::Display for PushReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "encrypted: {}\nunchanged: {}\ncommitted: {}\nremote: {}",
+            self.encrypted,
+            self.unchanged,
+            self.committed,
+            if self.remote_pushed {
+                "pushed"
+            } else {
+                "not configured"
+            }
+        )
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PullReport {
+    pub written: usize,
+    pub conflicts: usize,
+    pub removed: usize,
+}
+
+impl fmt::Display for PullReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "written: {}\nconflicts: {}\nremoved: {}",
+            self.written, self.conflicts, self.removed
+        )
+    }
+}
 
 pub fn init_vault(vault: &Path, store: &Path, passphrase: &str) -> Result<String> {
     if passphrase.len() < 12 {
@@ -43,13 +86,21 @@ pub fn init_vault(vault: &Path, store: &Path, passphrase: &str) -> Result<String
 
 pub fn unlock(passphrase: Option<&str>, recovery: Option<&str>) -> Result<SecretKey> {
     let cfg = config::load()?;
-    let meta = store::read_meta(&cfg.store_path)?;
-    if let Some(recovery) = recovery {
+    unlock_store(&cfg.store_path, passphrase, recovery)
+}
+
+fn unlock_store(
+    store: &Path,
+    passphrase: Option<&str>,
+    recovery: Option<&str>,
+) -> Result<SecretKey> {
+    let meta = store::read_meta(store)?;
+    if let Some(recovery) = recovery.filter(|value| !value.trim().is_empty()) {
         let dek = crypto::unlock_with_recovery(&meta, recovery)?;
         cache_dek(&dek)?;
         return Ok(dek);
     }
-    if let Some(passphrase) = passphrase {
+    if let Some(passphrase) = passphrase.filter(|value| !value.trim().is_empty()) {
         let dek = crypto::unlock_with_passphrase(&meta, passphrase)?;
         cache_dek(&dek)?;
         return Ok(dek);
@@ -82,6 +133,51 @@ pub fn set_remote(url: &str) -> Result<()> {
     let cfg = config::load()?;
     gitops::add_remote(&cfg.store_path, url)?;
     Ok(())
+}
+
+pub fn restore_from_remote(
+    remote: &str,
+    vault: &Path,
+    passphrase: Option<&str>,
+    recovery: Option<&str>,
+) -> Result<PullReport> {
+    let remote = remote.trim();
+    if remote.is_empty() {
+        bail!("Вставьте ссылку на репозиторий");
+    }
+    if passphrase.map(str::trim).unwrap_or("").is_empty()
+        && recovery.map(str::trim).unwrap_or("").is_empty()
+    {
+        bail!("vault is locked; pass a passphrase");
+    }
+
+    fs::create_dir_all(vault).with_context(|| format!("cannot create vault {}", vault.display()))?;
+    let store = default_store_path(vault)?;
+    config::assert_paths(vault, &store)?;
+
+    if !store::meta_path(&store).exists() {
+        if store.join(".git").exists() {
+            bail!("this folder is not a NoteSeal store");
+        }
+        gitops::clone_repo(remote, &store)?;
+    }
+
+    if !store::meta_path(&store).exists() {
+        let _ = fs::remove_dir_all(&store);
+        bail!("remote is not a NoteSeal store");
+    }
+
+    gitops::init_repo(&store)?;
+    if gitops::remote_url(&store).as_deref() != Some(remote) {
+        gitops::add_remote(&store, remote)?;
+    }
+
+    let dek = unlock_store(&store, passphrase, recovery)?;
+    config::save(&AppConfig {
+        vault_path: vault.to_path_buf(),
+        store_path: store,
+    })?;
+    pull(&dek)
 }
 
 pub fn attach(vault: &Path, store: &Path) -> Result<()> {
@@ -191,7 +287,7 @@ pub fn default_store_path(vault: &Path) -> Result<PathBuf> {
     Ok(parent.join(format!("{name}-sealed")))
 }
 
-pub fn push(dek: &SecretKey) -> Result<String> {
+pub fn push(dek: &SecretKey) -> Result<PushReport> {
     let cfg = config::load()?;
     store::assert_store_ciphertext_only(&cfg.store_path)?;
     let (_, behind) = gitops::ahead_behind(&cfg.store_path)?;
@@ -245,17 +341,15 @@ pub fn push(dek: &SecretKey) -> Result<String> {
     }
     store::save_state(&config::state_path()?, &state)?;
 
-    Ok(format!(
-        "encrypted: {encrypted}\nunchanged: {unchanged}\ncommitted: {committed}\nremote: {}",
-        if gitops::has_remote(&cfg.store_path) {
-            "pushed"
-        } else {
-            "not configured"
-        }
-    ))
+    Ok(PushReport {
+        encrypted,
+        unchanged,
+        committed,
+        remote_pushed: gitops::has_remote(&cfg.store_path),
+    })
 }
 
-pub fn pull(dek: &SecretKey) -> Result<String> {
+pub fn pull(dek: &SecretKey) -> Result<PullReport> {
     let cfg = config::load()?;
     gitops::pull_ff(&cfg.store_path)?;
     store::assert_store_ciphertext_only(&cfg.store_path)?;
@@ -318,9 +412,11 @@ pub fn pull(dek: &SecretKey) -> Result<String> {
     }
     store::save_state(&state_path, &new_state)?;
 
-    Ok(format!(
-        "written: {written}\nconflicts: {conflicts}\nremoved: {removed}"
-    ))
+    Ok(PullReport {
+        written,
+        conflicts,
+        removed,
+    })
 }
 
 fn cache_dek(dek: &SecretKey) -> Result<()> {

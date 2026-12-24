@@ -1,6 +1,6 @@
 [package]
 name = "noteseal"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Seal a notes folder before it goes to git"
 
@@ -17,6 +17,11 @@ clap = { version = "4", features = ["derive"] }
 dirs = "5"
 hex = "0.4"
 hmac = "0.12"
+keyring = { version = "3", features = [
+    "apple-native",
+    "windows-native",
+    "linux-native-sync-persistent",
+] }
 rand = "0.8"
 rpassword = "7"
 serde = { version = "1", features = ["derive"] }
@@ -26,6 +31,9 @@ tiny_http = "0.12"
 toml = "0.8"
 walkdir = "2"
 zeroize = { version = "1", features = ["derive"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rfd = "0.15"
 
 [dev-dependencies]
 tempfile = "3"

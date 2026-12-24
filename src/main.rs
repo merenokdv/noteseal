@@ -36,6 +36,13 @@ enum Commands {
         #[arg(long)]
         store: Option<PathBuf>,
     },
+    /// Скачать закрытую копию и вернуть заметки на новый компьютер
+    Restore {
+        #[arg(long)]
+        url: String,
+        #[arg(long)]
+        vault: PathBuf,
+    },
     Remote { url: String },
     Passwd,
 }
@@ -96,6 +103,14 @@ fn run() -> Result<()> {
         Commands::Pull => {
             let dek = unlock_interactive()?;
             println!("{}", sync::pull(&dek)?);
+            Ok(())
+        }
+        Commands::Restore { url, vault } => {
+            let vault = noteseal::config::expand_path(&vault.display().to_string())?;
+            let passphrase = sync::prompt_passphrase(false)?;
+            let report = sync::restore_from_remote(&url, &vault, Some(&passphrase), None)?;
+            println!("{}", report);
+            println!("Заметки лежат в {}", vault.display());
             Ok(())
         }
         Commands::Attach { vault, store } => {

@@ -37,7 +37,7 @@ fn encrypt_push_and_restore_without_leaking_names() {
 
     let dek = sync::unlock(Some("test-passphrase-1"), None).unwrap();
     let report = sync::push(&dek).unwrap();
-    assert!(report.contains("encrypted: 2"));
+    assert!(report.to_string().contains("encrypted: 2"));
 
     let store_listing = walk_names(&store_path);
     assert!(store_listing.iter().all(|name| !name.contains("secret-note")));
@@ -48,12 +48,55 @@ fn encrypt_push_and_restore_without_leaking_names() {
     fs::remove_file(vault.join("photo.png")).unwrap();
 
     let pull_report = sync::pull(&dek).unwrap();
-    assert!(pull_report.contains("written: 2"));
+    assert!(pull_report.to_string().contains("written: 2"));
     assert_eq!(
         fs::read(vault.join("folder").join("secret-note.md")).unwrap(),
         b"private text"
     );
     assert_eq!(fs::read(vault.join("photo.png")).unwrap(), b"png-bytes");
+}
+
+#[test]
+fn restore_on_a_computer_without_notes() {
+    let _guard = env_lock().lock().unwrap();
+    let root = tempdir().unwrap();
+    let first_home = root.path().join("home-a");
+    let second_home = root.path().join("home-b");
+    let vault_a = root.path().join("vault-a");
+    let store_a = root.path().join("store-a");
+    let remote = root.path().join("remote.git");
+    let vault_b = root.path().join("vault-b");
+    fs::create_dir_all(&first_home).unwrap();
+    fs::create_dir_all(&second_home).unwrap();
+    fs::create_dir_all(&vault_a).unwrap();
+    fs::write(vault_a.join("hello.md"), b"dummy note").unwrap();
+
+    setup_env(&first_home);
+    sync::init_vault(&vault_a, &store_a, "test-passphrase-1").unwrap();
+    let dek = sync::unlock(Some("test-passphrase-1"), None).unwrap();
+    let status = std::process::Command::new("git")
+        .args(["clone", "--bare"])
+        .arg(&store_a)
+        .arg(&remote)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    sync::set_remote(remote.to_str().unwrap()).unwrap();
+    sync::push(&dek).unwrap();
+
+    setup_env(&second_home);
+    let report = sync::restore_from_remote(
+        remote.to_str().unwrap(),
+        &vault_b,
+        Some("test-passphrase-1"),
+        None,
+    )
+    .unwrap();
+    assert!(report.to_string().contains("written: 1"));
+    assert_eq!(fs::read(vault_b.join("hello.md")).unwrap(), b"dummy note");
+    let store_b = root.path().join("vault-b-sealed");
+    let store_listing = walk_names(&store_b);
+    assert!(store_listing.iter().all(|name| !name.contains("hello.md")));
 }
 
 #[test]

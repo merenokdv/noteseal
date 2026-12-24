@@ -4,8 +4,6 @@ use anyhow::{Context, Result};
 use rand::RngCore;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Mutex;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
@@ -21,7 +19,7 @@ pub fn launch() -> Result<()> {
     let url = format!("http://127.0.0.1:{port}/?t={token}");
     println!("NoteSeal открыт: {url}");
     if !crate::env::flag("NOTESEAL_NO_BROWSER", "MEDEVL_VAULT_NO_BROWSER") {
-        let _ = Command::new("open").arg(&url).status();
+        crate::platform::open_url(&url);
     }
 
     for request in server.incoming_requests() {
@@ -48,6 +46,7 @@ fn handle(mut request: Request, token: &str) -> Result<()> {
         (&Method::Get, "/api/status") => api_status(),
         (&Method::Post, "/api/pick-folder") => api_pick_folder(),
         (&Method::Post, "/api/init") => api_init(&body),
+        (&Method::Post, "/api/restore") => api_restore(&body),
         (&Method::Post, "/api/unlock") => api_unlock(&body),
         (&Method::Post, "/api/push") => api_push(),
         (&Method::Post, "/api/pull") => api_pull(),
@@ -98,18 +97,10 @@ fn api_status() -> Result<Value> {
 }
 
 fn api_pick_folder() -> Result<Value> {
-    let output = Command::new("osascript")
-        .args([
-            "-e",
-            "POSIX path of (choose folder with prompt \"Выберите папку с заметками\")",
-        ])
-        .output()
-        .context("не удалось открыть окно выбора папки")?;
-    if !output.status.success() {
-        return Ok(json!({"ok": true, "path": Value::Null}));
+    match crate::platform::pick_folder() {
+        Some(path) => Ok(json!({"ok": true, "path": path.display().to_string()})),
+        None => Ok(json!({"ok": true, "path": Value::Null})),
     }
-    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    Ok(json!({"ok": true, "path": path}))
 }
 
 #[derive(Deserialize)]
@@ -120,7 +111,7 @@ struct InitBody {
 
 fn api_init(body: &Value) -> Result<Value> {
     let body: InitBody = serde_json::from_value(body.clone())?;
-    let vault = PathBuf::from(body.vault);
+    let vault = crate::config::expand_path(&body.vault)?;
     let store = sync::default_store_path(&vault)?;
     let recovery = sync::init_vault(&vault, &store, &body.passphrase)?;
     remember(sync::unlock(Some(&body.passphrase), None)?)?;
@@ -131,6 +122,36 @@ fn api_init(body: &Value) -> Result<Value> {
 struct UnlockBody {
     passphrase: Option<String>,
     recovery: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RestoreBody {
+    remote: String,
+    vault: String,
+    passphrase: Option<String>,
+    recovery: Option<String>,
+}
+
+fn api_restore(body: &Value) -> Result<Value> {
+    let body: RestoreBody = serde_json::from_value(body.clone())?;
+    let vault = crate::config::expand_path(&body.vault)?;
+    let report = sync::restore_from_remote(
+        &body.remote,
+        &vault,
+        body.passphrase.as_deref(),
+        body.recovery.as_deref(),
+    )?;
+    remember(sync::unlock(
+        body.passphrase.as_deref(),
+        body.recovery.as_deref(),
+    )?)?;
+    Ok(json!({
+        "ok": true,
+        "written": report.written,
+        "conflicts": report.conflicts,
+        "removed": report.removed,
+        "vault_path": vault.display().to_string()
+    }))
 }
 
 fn api_unlock(body: &Value) -> Result<Value> {
@@ -158,13 +179,24 @@ fn ensure_unlocked() -> Result<SecretKey> {
 fn api_push() -> Result<Value> {
     let dek = ensure_unlocked()?;
     let report = sync::push(&dek)?;
-    Ok(json!({"ok": true, "report": report}))
+    Ok(json!({
+        "ok": true,
+        "encrypted": report.encrypted,
+        "unchanged": report.unchanged,
+        "committed": report.committed,
+        "remote_pushed": report.remote_pushed
+    }))
 }
 
 fn api_pull() -> Result<Value> {
     let dek = ensure_unlocked()?;
     let report = sync::pull(&dek)?;
-    Ok(json!({"ok": true, "report": report}))
+    Ok(json!({
+        "ok": true,
+        "written": report.written,
+        "conflicts": report.conflicts,
+        "removed": report.removed
+    }))
 }
 
 #[derive(Deserialize)]
@@ -223,6 +255,21 @@ fn human_error(raw: &str) -> String {
     }
     if lower.contains("not found") {
         return "Не могу найти выбранную папку.".into();
+    }
+    if lower.contains("git clone failed")
+        || lower.contains("could not read from remote")
+        || lower.contains("authentication failed")
+        || lower.contains("permission denied")
+        || lower.contains("repository not found")
+    {
+        return "GitHub не пустил. Проверьте ссылку и вход в GitHub на этом компьютере.".into();
+    }
+    if lower.contains("remote is not a noteseal store") || lower.contains("this folder is not a noteseal store")
+    {
+        return "По этой ссылке нет закрытых заметок NoteSeal. Нужен private-репозиторий с закрытой копией.".into();
+    }
+    if lower.contains("store path already exists") {
+        return "Рядом с этой папкой уже лежит закрытая копия. Выберите другую папку для заметок.".into();
     }
     raw.to_string()
 }

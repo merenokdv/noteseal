@@ -3,223 +3,462 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%230b5fc7'/></svg>" />
   <title>NoteSeal</title>
   <style>
     :root {
-      --bg: #f4efe6;
-      --card: #fffdf8;
-      --ink: #1f2a24;
-      --muted: #5d6b63;
-      --line: #e4d9c8;
-      --accent: #1f7a4d;
-      --accent-ink: #ffffff;
-      --soft: #e7f4ec;
-      --warn: #8a4b12;
-      --warn-bg: #fff1df;
-      --danger: #9b2c2c;
-      --shadow: none;
+      --bg: #edf3f8;
+      --surface: #ffffff;
+      --ink: #122033;
+      --ink-secondary: #4d647a;
+      --line: #c5d4e4;
+      --fill: #e6eef6;
+      --accent: #0b5fc7;
+      --accent-press: #094ea6;
+      --accent-soft: rgba(11, 95, 199, 0.16);
+      --on-accent: #ffffff;
+      --danger: #b42318;
+      --seal: #0f2740;
+      --seal-ink: #d7ecff;
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --sans: "Segoe UI", "Noto Sans", "Liberation Sans", system-ui, sans-serif;
+      --mono: ui-monospace, "Cascadia Mono", "Consolas", "Liberation Mono", monospace;
+      --radius-surface: 14px;
+      --radius-control: 10px;
     }
     * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
     body {
       margin: 0;
-      font-family: "Avenir Next", "Segoe UI", sans-serif;
-      background: var(--bg);
       color: var(--ink);
+      background: var(--bg);
+      font-family: var(--sans);
+      font-size: 1rem;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
     main {
-      max-width: 720px;
+      max-width: 40rem;
       margin: 0 auto;
-      padding: 32px 20px 64px;
+      padding: 2.5rem 1.25rem 4rem;
     }
-    .brand {
-      display: flex;
+    .brand { margin-bottom: 1.25rem; }
+    .mark {
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 24px;
+      gap: 0.5rem;
+      margin: 0 0 0.5rem;
+      color: var(--accent);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
     }
-    .logo {
-      width: 48px;
-      height: 48px;
-      border-radius: 16px;
+    .mark-seal {
+      width: 0.875rem;
+      height: 0.875rem;
       background: var(--accent);
-      color: white;
-      display: grid;
-      place-items: center;
-      font-size: 24px;
-      font-weight: 700;
+      border-radius: 0;
+      flex-shrink: 0;
     }
-    h1 { margin: 0; font-size: 32px; }
-    .lead { color: var(--muted); font-size: 18px; line-height: 1.45; }
+    h1 {
+      margin: 0;
+      font-size: 2.25rem;
+      line-height: 1.15;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .tag {
+      margin: 0.5rem 0 0;
+      max-width: 36em;
+      color: var(--ink-secondary);
+      font-size: 1.0625rem;
+      line-height: 1.45;
+      text-wrap: pretty;
+    }
     .card {
-      background: var(--card);
+      background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 24px;
-      padding: 24px;
-      margin-top: 18px;
+      border-radius: var(--radius-surface);
+      padding: 1.25rem 1.25rem 1.5rem;
     }
-    h2 { margin: 0 0 8px; font-size: 24px; }
-    p { line-height: 1.5; }
-    label { display: block; font-weight: 700; margin: 16px 0 8px; }
-    input[type="text"], input[type="password"] {
-      width: 100%;
-      font-size: 20px;
-      padding: 14px 16px;
-      border-radius: 14px;
-      border: 1px solid var(--line);
-      background: white;
+    .card > * + * { margin-top: 0; }
+    .steps {
+      display: flex;
+      gap: 0.375rem;
+      margin-bottom: 1.125rem;
     }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; }
-    button {
-      border: 0;
-      border-radius: 16px;
-      padding: 16px 20px;
-      font-size: 20px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    button.primary { background: var(--accent); color: var(--accent-ink); width: 100%; }
-    button.secondary { background: var(--soft); color: var(--ink); }
-    button.ghost { background: transparent; color: var(--muted); font-size: 16px; padding: 8px 0; }
-    button.block { width: 100%; margin-top: 10px; }
-    button:disabled { opacity: 0.5; cursor: wait; }
-    .hint { color: var(--muted); font-size: 16px; }
-    .status {
-      font-size: 22px;
-      font-weight: 700;
-      margin: 8px 0 18px;
-    }
-    .path {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 14px;
-      color: var(--muted);
-      word-break: break-all;
-    }
-    .banner {
-      background: var(--warn-bg);
-      color: var(--warn);
-      border-radius: 16px;
-      padding: 14px 16px;
-      margin-top: 12px;
-    }
-    .ok { background: var(--soft); color: var(--accent); }
-    .error { color: var(--danger); font-weight: 700; min-height: 24px; }
-    .hidden { display: none; }
-    .steps { display: flex; gap: 8px; margin: 8px 0 0; }
     .dot {
-      width: 12px; height: 12px; border-radius: 50%;
-      background: var(--line);
+      flex: 1;
+      height: 0.25rem;
+      border-radius: 99px;
+      background: var(--fill);
     }
     .dot.on { background: var(--accent); }
-    .recovery {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 16px;
-      background: #f7f1e6;
-      padding: 14px;
-      border-radius: 14px;
-      word-break: break-all;
+    h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.5rem;
+      line-height: 1.25;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      text-wrap: balance;
     }
-    .check { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0; font-size: 18px; }
+    p { margin: 0; line-height: 1.5; }
+    .lead, .hint {
+      color: var(--ink-secondary);
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      text-wrap: pretty;
+    }
+    .hint { margin-top: 0.5rem; }
+    label {
+      display: block;
+      margin: 1.125rem 0 0.4rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      min-height: 2.75rem;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-control);
+      background: var(--surface);
+      color: var(--ink);
+      font: 1rem/1.3 var(--sans);
+    }
+    input::placeholder { color: var(--ink-secondary); }
+    input:focus {
+      outline: none;
+    }
+    input:focus-visible {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .row {
+      display: flex;
+      gap: 0.5rem;
+      align-items: stretch;
+    }
+    .row input {
+      flex: 1;
+      min-width: 0;
+    }
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: var(--radius-control);
+      min-height: 2.75rem;
+      padding: 0 1rem;
+      font: 600 1rem/1.2 var(--sans);
+      cursor: pointer;
+      transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out);
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:active:not(:disabled) { transform: scale(0.96); }
+    button:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button.primary {
+      display: block;
+      width: 100%;
+      margin-top: 1.25rem;
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+    @media (hover: hover) {
+      button.primary:hover:not(:disabled) { background: var(--accent-press); }
+      button.secondary:hover:not(:disabled) { background: #d7e4f1; }
+      button.ghost:hover:not(:disabled) { background: var(--fill); }
+    }
+    button.secondary {
+      background: var(--fill);
+      color: var(--ink);
+      font-size: 0.9375rem;
+    }
+    button.ghost {
+      display: block;
+      width: 100%;
+      background: transparent;
+      color: var(--accent);
+      min-height: 2.75rem;
+      margin-top: 0.5rem;
+      font-size: 0.9375rem;
+      font-weight: 600;
+    }
+    button.block { display: block; width: 100%; margin-top: 0.625rem; }
+    button:disabled { opacity: 0.45; cursor: default; transform: none; }
+    .progress {
+      display: block;
+      width: 100%;
+      height: 3px;
+      margin-top: 10px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: var(--fill);
+    }
+    .progress.hidden { display: none; }
+    .progress-bar {
+      display: block;
+      width: 38%;
+      height: 100%;
+      border-radius: 99px;
+      background: var(--accent);
+      transform: translateX(-120%);
+      animation: progress-slide 1.1s var(--ease-out) infinite;
+    }
+    .progress-label {
+      margin: 8px 0 0;
+      color: var(--ink-secondary);
+      font-size: 0.875rem;
+      line-height: 1.4;
+    }
+    .progress-label.hidden { display: none; }
+    @keyframes progress-slide {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(280%); }
+    }
+    .status {
+      margin: 0.625rem 0 1.125rem;
+      font-size: 1.25rem;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      text-wrap: pretty;
+    }
+    .path {
+      margin: 0;
+      color: var(--ink-secondary);
+      font: 0.8125rem/1.4 var(--mono);
+      overflow-wrap: anywhere;
+    }
+    .result {
+      margin: 0.75rem 0 0;
+      padding: 0.75rem 0.875rem;
+      border-radius: var(--radius-control);
+      background: #e7f6ee;
+      color: #0f6b3c;
+      font-size: 0.9375rem;
+      line-height: 1.45;
+      text-wrap: pretty;
+    }
+    .result.hidden { display: none; }
+    .banner {
+      background: var(--fill);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-control);
+      padding: 0.75rem 0.875rem;
+      margin: 0.75rem 0 0.25rem;
+      font-size: 0.875rem;
+      line-height: 1.45;
+      text-wrap: pretty;
+    }
+    .error {
+      color: var(--danger);
+      font-size: 0.875rem;
+      line-height: 1.45;
+      min-height: 1.25rem;
+      margin: 0.75rem 0 0;
+      text-wrap: pretty;
+    }
+    .hidden { display: none; }
+    .recovery {
+      margin-top: 0.5rem;
+      padding: 0.875rem;
+      border-radius: var(--radius-control);
+      background: var(--seal);
+      color: var(--seal-ink);
+      font: 0.8125rem/1.45 var(--mono);
+      overflow-wrap: anywhere;
+    }
+    .check {
+      display: flex;
+      gap: 0.625rem;
+      align-items: flex-start;
+      margin: 1rem 0 0;
+      font-size: 0.9375rem;
+      color: var(--ink);
+    }
+    .check input {
+      margin-top: 0.2rem;
+      width: 1.1rem;
+      height: 1.1rem;
+      flex-shrink: 0;
+    }
+    @media (max-width: 40rem) {
+      main { padding: 1.5rem 1rem 3rem; }
+      h1 { font-size: 1.875rem; }
+      .row { flex-wrap: wrap; }
+      .row button { width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+      button:active:not(:disabled) { transform: none; }
+      .progress-bar { width: 100%; animation: none; transform: none; opacity: 0.7; }
+    }
   </style>
 </head>
 <body>
   <main>
     <div class="brand">
-      <div class="logo">N</div>
-      <div>
-        <h1>NoteSeal</h1>
-        <div class="hint">Заметки дома. В интернет уходит только замок.</div>
-      </div>
+      <p class="mark"><span class="mark-seal" aria-hidden="true"></span>NoteSeal</p>
+      <h1>Спрятать заметки</h1>
+      <p class="tag">Заметки остаются на компьютере. В GitHub уходит только закрытая копия.</p>
     </div>
 
     <section id="setup" class="card hidden">
-      <div class="steps">
+      <div id="choice">
+        <h2>С чего начнём?</h2>
+        <p class="lead">Если вы уже прятали заметки и отправляли их в GitHub, на новом компьютере их нужно сначала забрать.</p>
+        <button class="primary" id="startNew" type="button">Заметки уже есть на этом компьютере</button>
+        <button class="secondary block" id="startRestore" type="button">Заметок здесь нет. Забрать из GitHub</button>
+      </div>
+
+      <div class="steps hidden" id="newSteps" aria-hidden="true">
         <div class="dot on" id="d1"></div>
         <div class="dot" id="d2"></div>
         <div class="dot" id="d3"></div>
         <div class="dot" id="d4"></div>
       </div>
 
-      <div id="step1">
-        <h2>Шаг 1. Где лежат заметки?</h2>
-        <p class="lead">Выберите папку, в которой вы обычно пишете. NoteSeal её не забирает и не меняет ваш привычный редактор.</p>
+      <div id="step1" class="hidden">
+        <h2>Где лежат заметки?</h2>
+        <p class="lead">Выберите папку, в которой вы обычно пишете. NoteSeal её не забирает и не меняет ваш редактор.</p>
         <label for="vault">Папка с заметками</label>
         <div class="row">
-          <input id="vault" type="text" placeholder="Например Документы/Заметки" />
-          <button class="secondary" id="pick" type="button">Выбрать</button>
+          <input id="vault" type="text" placeholder="Документы/Заметки" autocomplete="off" />
+          <button class="secondary" id="pick" type="button">Выбрать папку</button>
         </div>
-        <p class="hint">Рядом появится закрытая папка. Её не нужно открывать руками.</p>
-        <button class="primary" id="toStep2" type="button">Дальше</button>
+        <p class="hint">Рядом появится закрытая папка. Её не нужно открывать руками. Можно вставить путь, если окно выбора не открылось.</p>
+        <button class="primary" id="toStep2" type="button">Продолжить</button>
+        <div class="progress hidden" id="pickProgress" role="progressbar" aria-label="Открываю выбор папки"><span class="progress-bar"></span></div>
+        <p class="progress-label hidden" id="pickProgressLabel">Выберите папку в открывшемся окне.</p>
+        <button class="ghost" id="backChoice1" type="button">Вернуться к выбору</button>
       </div>
 
       <div id="step2" class="hidden">
-        <h2>Шаг 2. Придумайте секретную фразу</h2>
+        <h2>Придумайте секретную фразу</h2>
         <p class="lead">Это ваш ключ. Без него закрытые заметки никто не прочитает, даже если увидит их в GitHub.</p>
         <label for="pass1">Секретная фраза</label>
         <input id="pass1" type="password" autocomplete="new-password" />
-        <label for="pass2">Ещё раз, чтобы не ошибиться</label>
+        <label for="pass2">Ещё раз</label>
         <input id="pass2" type="password" autocomplete="new-password" />
-        <p class="hint">Лучше несколько слов, которые легко помнить. Не меньше 12 букв. Короткий пин-код не подойдёт.</p>
-        <button class="primary" id="toStep3" type="button">Дальше</button>
-        <button class="ghost" id="back1" type="button">Назад</button>
+        <p class="hint">Используйте несколько слов, не короче 12 букв.</p>
+        <button class="primary" id="toStep3" type="button">Продолжить</button>
+        <div class="progress hidden" id="initProgress" role="progressbar" aria-label="Создаю ключ"><span class="progress-bar"></span></div>
+        <p class="progress-label hidden" id="initProgressLabel">Создаю ключ. Это может занять немного времени.</p>
+        <button class="ghost" id="back1" type="button">Вернуться к папке</button>
       </div>
 
       <div id="step3" class="hidden">
-        <h2>Шаг 3. Запасной ключ</h2>
+        <h2>Запасной ключ</h2>
         <p class="lead">Если забудете фразу, этот ключ поможет открыть заметки. Каждый день он не нужен.</p>
-        <div class="recovery" id="recovery">...</div>
-        <div class="row" style="margin-top:12px">
-          <button class="secondary" id="copyKey" type="button">Скопировать</button>
+        <div class="recovery" id="recovery">…</div>
+        <div class="row" style="margin-top:0.75rem">
+          <button class="secondary" id="copyKey" type="button">Скопировать ключ</button>
         </div>
-        <label class="check"><input id="saved" type="checkbox" /> Я записал запасной ключ и сохранил его не в GitHub</label>
-        <button class="primary" id="toStep4" type="button">Дальше</button>
+        <label class="check"><input id="saved" type="checkbox" /> Я сохранил запасной ключ не в GitHub</label>
+        <button class="primary" id="toStep4" type="button">Продолжить</button>
       </div>
 
       <div id="step4" class="hidden">
-        <h2>Шаг 4. Куда класть закрытые заметки?</h2>
-        <p class="lead">Можно сначала просто спрятать заметки на этом компьютере. Ссылку на GitHub добавите позже.</p>
+        <h2>Куда класть закрытые заметки?</h2>
+        <p class="lead">Можно сначала спрятать заметки на этом компьютере. Ссылку на GitHub добавите позже.</p>
         <label for="remote">Ссылка на закрытый репозиторий, если она уже есть</label>
-        <input id="remote" type="text" placeholder="git@github.com:имя/notes-sealed.git" />
+        <input id="remote" type="text" placeholder="git@github.com:имя/notes-sealed.git" autocomplete="off" />
         <p class="hint">Репозиторий должен быть private. Старый репозиторий с открытыми заметками сюда не подходит.</p>
-        <button class="primary" id="finishSetup" type="button">Готово, спрятать заметки</button>
+        <button class="primary" id="finishSetup" type="button">Спрятать заметки</button>
+        <div class="progress hidden" id="sealProgress" role="progressbar" aria-label="Прячу заметки"><span class="progress-bar"></span></div>
+        <p class="progress-label hidden" id="sealProgressLabel">Прячу заметки. Подождите, пока линия остановится.</p>
       </div>
-      <p class="error" id="setupError"></p>
+
+      <div class="steps hidden" id="restoreSteps" aria-hidden="true">
+        <div class="dot on" id="rd1"></div>
+        <div class="dot" id="rd2"></div>
+        <div class="dot" id="rd3"></div>
+      </div>
+
+      <div id="restore1" class="hidden">
+        <h2>Откуда забрать заметки?</h2>
+        <p class="lead">Вставьте ссылку на закрытый репозиторий, куда NoteSeal уже отправлял заметки с другого компьютера.</p>
+        <label for="restoreRemote">Ссылка на GitHub</label>
+        <input id="restoreRemote" type="text" placeholder="git@github.com:имя/notes-sealed.git" autocomplete="off" />
+        <p class="hint">Это должен быть private-репозиторий с закрытой копией. Старый репозиторий с открытыми заметками сюда не подходит.</p>
+        <button class="primary" id="restoreTo2" type="button">Продолжить</button>
+        <button class="ghost" id="backChoice2" type="button">Вернуться к выбору</button>
+      </div>
+
+      <div id="restore2" class="hidden">
+        <h2>Куда положить заметки?</h2>
+        <p class="lead">Выберите пустую папку или вставьте путь к новой. NoteSeal создаст её и вернёт туда обычные файлы.</p>
+        <label for="restoreVault">Папка для заметок</label>
+        <div class="row">
+          <input id="restoreVault" type="text" placeholder="Документы/Заметки" autocomplete="off" />
+          <button class="secondary" id="pickRestore" type="button">Выбрать папку</button>
+        </div>
+        <p class="hint">Если папки ещё нет, просто вставьте путь. Рядом появится закрытая папка, её не нужно открывать руками.</p>
+        <button class="primary" id="restoreTo3" type="button">Продолжить</button>
+        <div class="progress hidden" id="pickRestoreProgress" role="progressbar" aria-label="Открываю выбор папки"><span class="progress-bar"></span></div>
+        <p class="progress-label hidden" id="pickRestoreProgressLabel">Выберите папку в открывшемся окне.</p>
+        <button class="ghost" id="restoreBack1" type="button">Вернуться к ссылке</button>
+      </div>
+
+      <div id="restore3" class="hidden">
+        <h2>Введите секретную фразу</h2>
+        <p class="lead">Это та же фраза, которой вы уже прятали заметки. Новую придумывать не нужно.</p>
+        <label for="restorePass">Секретная фраза</label>
+        <input id="restorePass" type="password" autocomplete="current-password" />
+        <button class="primary" id="finishRestore" type="button">Забрать заметки</button>
+        <div class="progress hidden" id="restoreProgress" role="progressbar" aria-label="Забираю заметки"><span class="progress-bar"></span></div>
+        <p class="progress-label hidden" id="restoreProgressLabel">Скачиваю закрытую копию и возвращаю заметки в папку.</p>
+        <button class="ghost" id="restoreRecovery" type="button">Ввести запасной ключ</button>
+        <button class="ghost" id="restoreBack2" type="button">Вернуться к папке</button>
+      </div>
+      <p class="error" id="setupError" role="alert"></p>
     </section>
 
     <section id="home" class="card hidden">
       <h2>Ваши заметки</h2>
       <p class="path" id="homePath"></p>
-      <p class="status" id="homeStatus">Проверяю...</p>
+      <p class="status" id="homeStatus">Проверяю…</p>
       <div id="homeBanner" class="banner hidden"></div>
-      <button class="primary" id="sendBtn" type="button">Отправить</button>
+      <button class="primary" id="sendBtn" type="button">Отправить заметки</button>
+      <div class="progress hidden" id="sendProgress" role="progressbar" aria-label="Отправляю заметки"><span class="progress-bar"></span></div>
+      <p class="progress-label hidden" id="sendProgressLabel">Сначала прячу изменения, потом отправляю закрытую копию.</p>
       <p class="hint">NoteSeal спрячет изменения и положит их в GitHub, если он подключён.</p>
-      <div style="height:12px"></div>
-      <button class="secondary block" id="receiveBtn" type="button">Забрать</button>
+      <button class="secondary block" id="receiveBtn" type="button">Забрать заметки</button>
+      <div class="progress hidden" id="receiveProgress" role="progressbar" aria-label="Забираю заметки"><span class="progress-bar"></span></div>
+      <p class="progress-label hidden" id="receiveProgressLabel">Скачиваю закрытую копию и возвращаю обычные файлы в папку.</p>
       <p class="hint">Скачает закрытые заметки и снова сделает их обычными в вашей папке.</p>
-      <button class="ghost" id="openSettings" type="button">Настройки</button>
-      <p class="error" id="homeError"></p>
+      <p class="result hidden" id="homeResult" role="status"></p>
+      <button class="ghost" id="openSettings" type="button">Открыть настройки</button>
+      <p class="error" id="homeError" role="alert"></p>
     </section>
 
     <section id="unlock" class="card hidden">
       <h2>Введите секретную фразу</h2>
       <p class="lead">Так NoteSeal поймёт, что это вы.</p>
       <label for="unlockPass">Секретная фраза</label>
-      <input id="unlockPass" type="password" />
-      <button class="primary" id="unlockBtn" type="button">Открыть</button>
-      <button class="ghost" id="unlockRecovery" type="button">Я забыл фразу, есть запасной ключ</button>
-      <p class="error" id="unlockError"></p>
+      <input id="unlockPass" type="password" autocomplete="current-password" />
+      <button class="primary" id="unlockBtn" type="button">Открыть заметки</button>
+      <button class="ghost" id="unlockRecovery" type="button">Ввести запасной ключ</button>
+      <p class="error" id="unlockError" role="alert"></p>
     </section>
 
     <section id="settings" class="card hidden">
       <h2>Настройки</h2>
       <label for="settingsRemote">Ссылка на GitHub</label>
-      <input id="settingsRemote" type="text" />
+      <input id="settingsRemote" type="text" autocomplete="off" />
       <button class="secondary block" id="saveRemote" type="button">Сохранить ссылку</button>
       <label for="newPass">Новая секретная фраза</label>
-      <input id="newPass" type="password" />
+      <input id="newPass" type="password" autocomplete="new-password" />
       <button class="secondary block" id="changePass" type="button">Сменить фразу</button>
       <button class="secondary block" id="lockBtn" type="button">Забыть фразу на этом компьютере</button>
-      <button class="ghost" id="closeSettings" type="button">Назад</button>
-      <p class="error" id="settingsError"></p>
+      <button class="ghost" id="closeSettings" type="button">Вернуться к заметкам</button>
+      <p class="error" id="settingsError" role="status"></p>
     </section>
   </main>
   <script>
@@ -239,7 +478,7 @@
       });
       const data = await res.json();
       if (!res.ok || data.ok === false) {
-        throw new Error(data.error || "Что-то пошло не так");
+        throw new Error(data.error || "Не удалось выполнить действие. Попробуйте ещё раз.");
       }
       return data;
     }
@@ -250,10 +489,47 @@
       });
     }
 
+    function hideSetupParts() {
+      ["choice", "newSteps", "restoreSteps", "step1", "step2", "step3", "step4", "restore1", "restore2", "restore3"].forEach((id) => {
+        $(id).classList.add("hidden");
+      });
+    }
+
+    function setBrand(kind) {
+      const title = document.querySelector("h1");
+      const tag = document.querySelector(".tag");
+      if (kind === "restore") {
+        title.textContent = "Забрать заметки";
+        tag.textContent = "На этом компьютере заметок ещё нет. Сначала вернём их из закрытой копии.";
+        return;
+      }
+      title.textContent = "Спрятать заметки";
+      tag.textContent = "Заметки остаются на компьютере. В GitHub уходит только закрытая копия.";
+    }
+
+    function showChoice() {
+      hideSetupParts();
+      setBrand("new");
+      $("choice").classList.remove("hidden");
+    }
+
     function setStep(n) {
+      hideSetupParts();
+      setBrand("new");
+      $("newSteps").classList.remove("hidden");
       [1,2,3,4].forEach((i) => {
         $("step" + i).classList.toggle("hidden", i !== n);
         $("d" + i).classList.toggle("on", i <= n);
+      });
+    }
+
+    function setRestoreStep(n) {
+      hideSetupParts();
+      setBrand("restore");
+      $("restoreSteps").classList.remove("hidden");
+      [1,2,3].forEach((i) => {
+        $("restore" + i).classList.toggle("hidden", i !== n);
+        $("rd" + i).classList.toggle("on", i <= n);
       });
     }
 
@@ -261,17 +537,56 @@
       const changes = d.added + d.changed + d.deleted;
       if (!d.remote) {
         if (changes === 0) return "Заметки спрятаны на этом компьютере.";
-        return "Есть изменения. Нажмите «Отправить», чтобы спрятать их.";
+        return "Есть изменения. Нажмите «Отправить заметки».";
       }
       if (changes === 0) return "Всё сохранено.";
-      return "Есть изменения. Нажмите «Отправить».";
+      return "Есть изменения. Нажмите «Отправить заметки».";
+    }
+
+    function filesWord(n) {
+      const n10 = n % 10;
+      const n100 = n % 100;
+      if (n10 === 1 && n100 !== 11) return n + " файл";
+      if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return n + " файла";
+      return n + " файлов";
+    }
+
+    function pushResultText(d) {
+      if (d.encrypted === 0) {
+        if (d.remote_pushed) return "Новых изменений нет. В GitHub уже лежит последняя закрытая копия.";
+        return "Новых изменений нет. Заметки уже спрятаны на этом компьютере.";
+      }
+      if (d.remote_pushed) {
+        return "Готово. Спрятал " + filesWord(d.encrypted) + " и отправил закрытую копию в GitHub.";
+      }
+      return "Готово. Спрятал " + filesWord(d.encrypted) + " на этом компьютере. GitHub ещё не подключён, поэтому в интернет ничего не ушло.";
+    }
+
+    function pullResultText(d) {
+      if (d.conflicts > 0) {
+        return "Заметки забраны. Для " + filesWord(d.conflicts) + " рядом появилась вторая копия со словом remote-conflict. Сравните обе и оставьте нужную.";
+      }
+      if (d.written === 0 && d.removed === 0) {
+        return "Готово. На этом компьютере уже лежат те же заметки, что в закрытой копии.";
+      }
+      return "Готово. Вернул в папку " + filesWord(d.written) + ".";
+    }
+
+    function showHomeResult(text) {
+      $("homeResult").textContent = text;
+      $("homeResult").classList.remove("hidden");
+    }
+
+    function hideHomeResult() {
+      $("homeResult").textContent = "";
+      $("homeResult").classList.add("hidden");
     }
 
     async function refresh() {
       const d = await api("/api/status");
       if (!d.ready) {
         show("setup");
-        setStep(1);
+        showChoice();
         return d;
       }
       $("homePath").textContent = d.vault_path || "";
@@ -284,18 +599,99 @@
       } else {
         banner.classList.add("hidden");
       }
+      setBrand("new");
       show("home");
       return d;
     }
 
-    $("pick").onclick = async () => {
+    function setBusy(button, progressId, labelId, busy) {
+      button.disabled = busy;
+      $(progressId).classList.toggle("hidden", !busy);
+      $(labelId).classList.toggle("hidden", !busy);
+    }
+
+    async function pickInto(inputId, button, progressId, labelId) {
       $("setupError").textContent = "";
+      setBusy(button, progressId, labelId, true);
       try {
         const d = await api("/api/pick-folder", {});
-        if (d.path) $("vault").value = d.path;
+        if (d.path) $(inputId).value = d.path;
+      } catch (e) {
+        $("setupError").textContent = "Окно выбора не открылось. Вставьте путь к папке в поле.";
+      } finally {
+        setBusy(button, progressId, labelId, false);
+      }
+    }
+
+    $("startNew").onclick = () => {
+      $("setupError").textContent = "";
+      setStep(1);
+    };
+    $("startRestore").onclick = () => {
+      $("setupError").textContent = "";
+      setRestoreStep(1);
+    };
+    $("backChoice1").onclick = () => showChoice();
+    $("backChoice2").onclick = () => showChoice();
+
+    $("pick").onclick = () => pickInto("vault", $("pick"), "pickProgress", "pickProgressLabel");
+    $("pickRestore").onclick = () => pickInto("restoreVault", $("pickRestore"), "pickRestoreProgress", "pickRestoreProgressLabel");
+
+    $("restoreTo2").onclick = () => {
+      if (!$("restoreRemote").value.trim()) {
+        $("setupError").textContent = "Сначала вставьте ссылку на закрытый репозиторий.";
+        return;
+      }
+      $("setupError").textContent = "";
+      setRestoreStep(2);
+    };
+    $("restoreBack1").onclick = () => setRestoreStep(1);
+    $("restoreTo3").onclick = () => {
+      if (!$("restoreVault").value.trim()) {
+        $("setupError").textContent = "Сначала укажите папку, куда положить заметки.";
+        return;
+      }
+      $("setupError").textContent = "";
+      setRestoreStep(3);
+    };
+    $("restoreBack2").onclick = () => setRestoreStep(2);
+
+    async function finishRestore(extra) {
+      $("setupError").textContent = "";
+      setBusy($("finishRestore"), "restoreProgress", "restoreProgressLabel", true);
+      $("restoreRecovery").disabled = true;
+      $("restoreBack2").disabled = true;
+      try {
+        const body = {
+          remote: $("restoreRemote").value.trim(),
+          vault: $("restoreVault").value.trim(),
+          passphrase: $("restorePass").value,
+          ...extra
+        };
+        const pulled = await api("/api/restore", body);
+        $("restorePass").value = "";
+        await refresh();
+        showHomeResult(pullResultText(pulled));
       } catch (e) {
         $("setupError").textContent = e.message;
+      } finally {
+        setBusy($("finishRestore"), "restoreProgress", "restoreProgressLabel", false);
+        $("restoreRecovery").disabled = false;
+        $("restoreBack2").disabled = false;
       }
+    }
+
+    $("finishRestore").onclick = async () => {
+      if (!$("restorePass").value) {
+        $("setupError").textContent = "Введите секретную фразу, которой вы уже прятали заметки.";
+        return;
+      }
+      await finishRestore({});
+    };
+    $("restoreRecovery").onclick = async () => {
+      const key = prompt("Вставьте запасной ключ");
+      if (!key) return;
+      await finishRestore({ recovery: key, passphrase: "" });
     };
 
     $("toStep2").onclick = () => {
@@ -313,14 +709,14 @@
       const pass1 = $("pass1").value;
       const pass2 = $("pass2").value;
       if (pass1.length < 12) {
-        $("setupError").textContent = "Фраза слишком короткая. Нужно хотя бы 12 букв.";
+        $("setupError").textContent = "Сделайте фразу длиннее: нужно хотя бы 12 букв.";
         return;
       }
       if (pass1 !== pass2) {
-        $("setupError").textContent = "Фразы не совпали. Попробуйте ещё раз.";
+        $("setupError").textContent = "Фразы не совпали. Введите их ещё раз.";
         return;
       }
-      $("toStep3").disabled = true;
+      setBusy($("toStep3"), "initProgress", "initProgressLabel", true);
       try {
         const d = await api("/api/init", { vault: $("vault").value.trim(), passphrase: pass1 });
         recoveryKey = d.recovery;
@@ -329,18 +725,22 @@
       } catch (e) {
         $("setupError").textContent = e.message;
       } finally {
-        $("toStep3").disabled = false;
+        setBusy($("toStep3"), "initProgress", "initProgressLabel", false);
       }
     };
 
     $("copyKey").onclick = async () => {
-      await navigator.clipboard.writeText(recoveryKey);
-      $("copyKey").textContent = "Скопировано";
+      try {
+        await navigator.clipboard.writeText(recoveryKey);
+        $("copyKey").textContent = "Ключ скопирован";
+      } catch (e) {
+        $("setupError").textContent = "Не удалось скопировать. Выделите ключ и скопируйте его сами.";
+      }
     };
 
     $("toStep4").onclick = () => {
       if (!$("saved").checked) {
-        $("setupError").textContent = "Сначала сохраните запасной ключ.";
+        $("setupError").textContent = "Сначала сохраните запасной ключ и отметьте галочку.";
         return;
       }
       $("setupError").textContent = "";
@@ -349,38 +749,62 @@
 
     $("finishSetup").onclick = async () => {
       $("setupError").textContent = "";
-      $("finishSetup").disabled = true;
+      setBusy($("finishSetup"), "sealProgress", "sealProgressLabel", true);
       try {
         const remote = $("remote").value.trim();
         if (remote) await api("/api/remote", { url: remote });
-        await api("/api/push", {});
+        const pushed = await api("/api/push", {});
         await refresh();
+        showHomeResult(pushResultText(pushed));
       } catch (e) {
         $("setupError").textContent = e.message;
       } finally {
-        $("finishSetup").disabled = false;
+        setBusy($("finishSetup"), "sealProgress", "sealProgressLabel", false);
       }
     };
 
+    function setHomeBusy(kind, busy) {
+      $("sendBtn").disabled = busy;
+      $("receiveBtn").disabled = busy;
+      $("openSettings").disabled = busy;
+      $("sendProgress").classList.toggle("hidden", !(busy && kind === "push"));
+      $("sendProgressLabel").classList.toggle("hidden", !(busy && kind === "push"));
+      $("receiveProgress").classList.toggle("hidden", !(busy && kind === "pull"));
+      $("receiveProgressLabel").classList.toggle("hidden", !(busy && kind === "pull"));
+      if (busy && kind === "push") $("homeStatus").textContent = "Отправляю заметки…";
+      if (busy && kind === "pull") $("homeStatus").textContent = "Забираю заметки…";
+    }
+
     async function runAction(kind) {
       $("homeError").textContent = "";
+      hideHomeResult();
+      setHomeBusy(kind, true);
       try {
-        if (kind === "push") await api("/api/push", {});
-        if (kind === "pull") await api("/api/pull", {});
+        let result = null;
+        if (kind === "push") result = await api("/api/push", {});
+        if (kind === "pull") result = await api("/api/pull", {});
         await refresh();
+        if (kind === "push") showHomeResult(pushResultText(result));
+        if (kind === "pull") showHomeResult(pullResultText(result));
       } catch (e) {
         if ((e.message || "").includes("locked") || (e.message || "").includes("фраз")) {
           pendingAction = kind;
           show("unlock");
           return;
         }
-        $("homeError").textContent = e.message;
+        await refresh().catch(() => {});
+        $("homeError").textContent = e.message || "Не получилось. Попробуйте ещё раз.";
+      } finally {
+        setHomeBusy(kind, false);
       }
     }
 
     $("sendBtn").onclick = () => runAction("push");
     $("receiveBtn").onclick = () => runAction("pull");
-    $("openSettings").onclick = () => show("settings");
+    $("openSettings").onclick = () => {
+      hideHomeResult();
+      show("settings");
+    };
     $("closeSettings").onclick = () => refresh();
 
     $("unlockBtn").onclick = async () => {
@@ -396,7 +820,7 @@
           await refresh();
         }
       } catch (e) {
-        $("unlockError").textContent = "Фраза не подошла. Попробуйте ещё раз.";
+        $("unlockError").textContent = "Фраза не подошла. Введите её ещё раз.";
       }
     };
 
@@ -407,7 +831,7 @@
         await api("/api/unlock", { recovery: key });
         await refresh();
       } catch (e) {
-        $("unlockError").textContent = "Запасной ключ не подошёл.";
+        $("unlockError").textContent = "Запасной ключ не подошёл. Проверьте, что скопировали его целиком.";
       }
     };
 
@@ -439,6 +863,7 @@
 
     refresh().catch((e) => {
       $("setup").classList.remove("hidden");
+      showChoice();
       $("setupError").textContent = e.message;
     });
   </script>

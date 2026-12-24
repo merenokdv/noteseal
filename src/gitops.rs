@@ -68,16 +68,52 @@ pub fn fetch(store: &Path) -> Result<()> {
     Ok(())
 }
 
+pub fn clone_repo(url: &str, store: &Path) -> Result<()> {
+    if store.exists() {
+        let mut entries = store
+            .read_dir()
+            .with_context(|| format!("cannot read {}", store.display()))?;
+        if entries.next().is_some() {
+            bail!("store path already exists: {}", store.display());
+        }
+        std::fs::remove_dir(store)
+            .with_context(|| format!("cannot prepare {}", store.display()))?;
+    }
+    if let Some(parent) = store.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let output = Command::new("git")
+        .args(["clone", "--", url])
+        .arg(store)
+        .output()
+        .with_context(|| "failed to run git clone")?;
+    if !output.status.success() {
+        let _ = std::fs::remove_dir_all(store);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        bail!("git clone failed: {}", stderr.trim());
+    }
+    Ok(())
+}
+
+fn current_branch(store: &Path) -> String {
+    git(store, &["rev-parse", "--abbrev-ref", "HEAD"])
+        .ok()
+        .filter(|branch| !branch.is_empty() && branch != "HEAD")
+        .unwrap_or_else(|| "main".into())
+}
+
 pub fn pull_ff(store: &Path) -> Result<()> {
     if has_remote(store) {
-        git(store, &["pull", "--ff-only", "origin", "main"])?;
+        let branch = current_branch(store);
+        git(store, &["pull", "--ff-only", "origin", &branch])?;
     }
     Ok(())
 }
 
 pub fn push(store: &Path) -> Result<()> {
     if has_remote(store) {
-        git(store, &["push", "-u", "origin", "main"])?;
+        let branch = current_branch(store);
+        git(store, &["push", "-u", "origin", &branch])?;
     }
     Ok(())
 }
@@ -91,9 +127,11 @@ pub fn ahead_behind(store: &Path) -> Result<(u32, u32)> {
         return Ok((0, 0));
     }
     let _ = fetch(store);
+    let branch = current_branch(store);
+    let range = format!("{branch}...origin/{branch}");
     let counts = git(
         store,
-        &["rev-list", "--left-right", "--count", "main...origin/main"],
+        &["rev-list", "--left-right", "--count", &range],
     );
     match counts {
         Ok(text) => {
