@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NoteSeal</title>
+  <style>
+    :root {
+      --bg: #f4efe6;
+      --card: #fffdf8;
+      --ink: #1f2a24;
+      --muted: #5d6b63;
+      --line: #e4d9c8;
+      --accent: #1f7a4d;
+      --accent-ink: #ffffff;
+      --soft: #e7f4ec;
+      --warn: #8a4b12;
+      --warn-bg: #fff1df;
+      --danger: #9b2c2c;
+      --shadow: none;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 16px;
+      background: var(--accent);
+      color: white;
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+      font-weight: 700;
+    }
+    h1 { margin: 0; font-size: 32px; }
+    .lead { color: var(--muted); font-size: 18px; line-height: 1.45; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 24px;
+      margin-top: 18px;
+    }
+    h2 { margin: 0 0 8px; font-size: 24px; }
+    p { line-height: 1.5; }
+    label { display: block; font-weight: 700; margin: 16px 0 8px; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      font-size: 20px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: white;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    button {
+      border: 0;
+      border-radius: 16px;
+      padding: 16px 20px;
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: var(--accent-ink); width: 100%; }
+    button.secondary { background: var(--soft); color: var(--ink); }
+    button.ghost { background: transparent; color: var(--muted); font-size: 16px; padding: 8px 0; }
+    button.block { width: 100%; margin-top: 10px; }
+    button:disabled { opacity: 0.5; cursor: wait; }
+    .hint { color: var(--muted); font-size: 16px; }
+    .status {
+      font-size: 22px;
+      font-weight: 700;
+      margin: 8px 0 18px;
+    }
+    .path {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .banner {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-top: 12px;
+    }
+    .ok { background: var(--soft); color: var(--accent); }
+    .error { color: var(--danger); font-weight: 700; min-height: 24px; }
+    .hidden { display: none; }
+    .steps { display: flex; gap: 8px; margin: 8px 0 0; }
+    .dot {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--line);
+    }
+    .dot.on { background: var(--accent); }
+    .recovery {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 16px;
+      background: #f7f1e6;
+      padding: 14px;
+      border-radius: 14px;
+      word-break: break-all;
+    }
+    .check { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0; font-size: 18px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">
+      <div class="logo">N</div>
+      <div>
+        <h1>NoteSeal</h1>
+        <div class="hint">Заметки дома. В интернет уходит только замок.</div>
+      </div>
+    </div>
+
+    <section id="setup" class="card hidden">
+      <div class="steps">
+        <div class="dot on" id="d1"></div>
+        <div class="dot" id="d2"></div>
+        <div class="dot" id="d3"></div>
+        <div class="dot" id="d4"></div>
+      </div>
+
+      <div id="step1">
+        <h2>Шаг 1. Где лежат заметки?</h2>
+        <p class="lead">Выберите папку, в которой вы обычно пишете. NoteSeal её не забирает и не меняет ваш привычный редактор.</p>
+        <label for="vault">Папка с заметками</label>
+        <div class="row">
+          <input id="vault" type="text" placeholder="Например Документы/Заметки" />
+          <button class="secondary" id="pick" type="button">Выбрать</button>
+        </div>
+        <p class="hint">Рядом появится закрытая папка. Её не нужно открывать руками.</p>
+        <button class="primary" id="toStep2" type="button">Дальше</button>
+      </div>
+
+      <div id="step2" class="hidden">
+        <h2>Шаг 2. Придумайте секретную фразу</h2>
+        <p class="lead">Это ваш ключ. Без него закрытые заметки никто не прочитает, даже если увидит их в GitHub.</p>
+        <label for="pass1">Секретная фраза</label>
+        <input id="pass1" type="password" autocomplete="new-password" />
+        <label for="pass2">Ещё раз, чтобы не ошибиться</label>
+        <input id="pass2" type="password" autocomplete="new-password" />
+        <p class="hint">Лучше несколько слов, которые легко помнить. Не меньше 12 букв. Короткий пин-код не подойдёт.</p>
+        <button class="primary" id="toStep3" type="button">Дальше</button>
+        <button class="ghost" id="back1" type="button">Назад</button>
+      </div>
+
+      <div id="step3" class="hidden">
+        <h2>Шаг 3. Запасной ключ</h2>
+        <p class="lead">Если забудете фразу, этот ключ поможет открыть заметки. Каждый день он не нужен.</p>
+        <div class="recovery" id="recovery">...</div>
+        <div class="row" style="margin-top:12px">
+          <button class="secondary" id="copyKey" type="button">Скопировать</button>
+        </div>
+        <label class="check"><input id="saved" type="checkbox" /> Я записал запасной ключ и сохранил его не в GitHub</label>
+        <button class="primary" id="toStep4" type="button">Дальше</button>
+      </div>
+
+      <div id="step4" class="hidden">
+        <h2>Шаг 4. Куда класть закрытые заметки?</h2>
+        <p class="lead">Можно сначала просто спрятать заметки на этом компьютере. Ссылку на GitHub добавите позже.</p>
+        <label for="remote">Ссылка на закрытый репозиторий, если она уже есть</label>
+        <input id="remote" type="text" placeholder="git@github.com:имя/notes-sealed.git" />
+        <p class="hint">Репозиторий должен быть private. Старый репозиторий с открытыми заметками сюда не подходит.</p>
+        <button class="primary" id="finishSetup" type="button">Готово, спрятать заметки</button>
+      </div>
+      <p class="error" id="setupError"></p>
+    </section>
+
+    <section id="home" class="card hidden">
+      <h2>Ваши заметки</h2>
+      <p class="path" id="homePath"></p>
+      <p class="status" id="homeStatus">Проверяю...</p>
+      <div id="homeBanner" class="banner hidden"></div>
+      <button class="primary" id="sendBtn" type="button">Отправить</button>
+      <p class="hint">NoteSeal спрячет изменения и положит их в GitHub, если он подключён.</p>
+      <div style="height:12px"></div>
+      <button class="secondary block" id="receiveBtn" type="button">Забрать</button>
+      <p class="hint">Скачает закрытые заметки и снова сделает их обычными в вашей папке.</p>
+      <button class="ghost" id="openSettings" type="button">Настройки</button>
+      <p class="error" id="homeError"></p>
+    </section>
+
+    <section id="unlock" class="card hidden">
+      <h2>Введите секретную фразу</h2>
+      <p class="lead">Так NoteSeal поймёт, что это вы.</p>
+      <label for="unlockPass">Секретная фраза</label>
+      <input id="unlockPass" type="password" />
+      <button class="primary" id="unlockBtn" type="button">Открыть</button>
+      <button class="ghost" id="unlockRecovery" type="button">Я забыл фразу, есть запасной ключ</button>
+      <p class="error" id="unlockError"></p>
+    </section>
+
+    <section id="settings" class="card hidden">
+      <h2>Настройки</h2>
+      <label for="settingsRemote">Ссылка на GitHub</label>
+      <input id="settingsRemote" type="text" />
+      <button class="secondary block" id="saveRemote" type="button">Сохранить ссылку</button>
+      <label for="newPass">Новая секретная фраза</label>
+      <input id="newPass" type="password" />
+      <button class="secondary block" id="changePass" type="button">Сменить фразу</button>
+      <button class="secondary block" id="lockBtn" type="button">Забыть фразу на этом компьютере</button>
+      <button class="ghost" id="closeSettings" type="button">Назад</button>
+      <p class="error" id="settingsError"></p>
+    </section>
+  </main>
+  <script>
+    const token = new URLSearchParams(location.search).get("t") || "";
+    const $ = (id) => document.getElementById(id);
+    let recoveryKey = "";
+    let pendingAction = null;
+
+    async function api(path, body) {
+      const res = await fetch(path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          "Content-Type": "application/json",
+          "X-NoteSeal-Token": token
+        },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || "Что-то пошло не так");
+      }
+      return data;
+    }
+
+    function show(id) {
+      ["setup", "home", "unlock", "settings"].forEach((name) => {
+        $(name).classList.toggle("hidden", name !== id);
+      });
+    }
+
+    function setStep(n) {
+      [1,2,3,4].forEach((i) => {
+        $("step" + i).classList.toggle("hidden", i !== n);
+        $("d" + i).classList.toggle("on", i <= n);
+      });
+    }
+
+    function friendlyStatus(d) {
+      const changes = d.added + d.changed + d.deleted;
+      if (!d.remote) {
+        if (changes === 0) return "Заметки спрятаны на этом компьютере.";
+        return "Есть изменения. Нажмите «Отправить», чтобы спрятать их.";
+      }
+      if (changes === 0) return "Всё сохранено.";
+      return "Есть изменения. Нажмите «Отправить».";
+    }
+
+    async function refresh() {
+      const d = await api("/api/status");
+      if (!d.ready) {
+        show("setup");
+        setStep(1);
+        return d;
+      }
+      $("homePath").textContent = d.vault_path || "";
+      $("homeStatus").textContent = friendlyStatus(d);
+      $("settingsRemote").value = d.remote || "";
+      const banner = $("homeBanner");
+      if (!d.remote) {
+        banner.textContent = "GitHub ещё не подключён. Пока NoteSeal прячет заметки только на этом компьютере.";
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+      show("home");
+      return d;
+    }
+
+    $("pick").onclick = async () => {
+      $("setupError").textContent = "";
+      try {
+        const d = await api("/api/pick-folder", {});
+        if (d.path) $("vault").value = d.path;
+      } catch (e) {
+        $("setupError").textContent = e.message;
+      }
+    };
+
+    $("toStep2").onclick = () => {
+      if (!$("vault").value.trim()) {
+        $("setupError").textContent = "Сначала выберите папку с заметками.";
+        return;
+      }
+      $("setupError").textContent = "";
+      setStep(2);
+    };
+    $("back1").onclick = () => setStep(1);
+
+    $("toStep3").onclick = async () => {
+      $("setupError").textContent = "";
+      const pass1 = $("pass1").value;
+      const pass2 = $("pass2").value;
+      if (pass1.length < 12) {
+        $("setupError").textContent = "Фраза слишком короткая. Нужно хотя бы 12 букв.";
+        return;
+      }
+      if (pass1 !== pass2) {
+        $("setupError").textContent = "Фразы не совпали. Попробуйте ещё раз.";
+        return;
+      }
+      $("toStep3").disabled = true;
+      try {
+        const d = await api("/api/init", { vault: $("vault").value.trim(), passphrase: pass1 });
+        recoveryKey = d.recovery;
+        $("recovery").textContent = recoveryKey;
+        setStep(3);
+      } catch (e) {
+        $("setupError").textContent = e.message;
+      } finally {
+        $("toStep3").disabled = false;
+      }
+    };
+
+    $("copyKey").onclick = async () => {
+      await navigator.clipboard.writeText(recoveryKey);
+      $("copyKey").textContent = "Скопировано";
+    };
+
+    $("toStep4").onclick = () => {
+      if (!$("saved").checked) {
+        $("setupError").textContent = "Сначала сохраните запасной ключ.";
+        return;
+      }
+      $("setupError").textContent = "";
+      setStep(4);
+    };
+
+    $("finishSetup").onclick = async () => {
+      $("setupError").textContent = "";
+      $("finishSetup").disabled = true;
+      try {
+        const remote = $("remote").value.trim();
+        if (remote) await api("/api/remote", { url: remote });
+        await api("/api/push", {});
+        await refresh();
+      } catch (e) {
+        $("setupError").textContent = e.message;
+      } finally {
+        $("finishSetup").disabled = false;
+      }
+    };
+
+    async function runAction(kind) {
+      $("homeError").textContent = "";
+      try {
+        if (kind === "push") await api("/api/push", {});
+        if (kind === "pull") await api("/api/pull", {});
+        await refresh();
+      } catch (e) {
+        if ((e.message || "").includes("locked") || (e.message || "").includes("фраз")) {
+          pendingAction = kind;
+          show("unlock");
+          return;
+        }
+        $("homeError").textContent = e.message;
+      }
+    }
+
+    $("sendBtn").onclick = () => runAction("push");
+    $("receiveBtn").onclick = () => runAction("pull");
+    $("openSettings").onclick = () => show("settings");
+    $("closeSettings").onclick = () => refresh();
+
+    $("unlockBtn").onclick = async () => {
+      $("unlockError").textContent = "";
+      try {
+        await api("/api/unlock", { passphrase: $("unlockPass").value });
+        $("unlockPass").value = "";
+        if (pendingAction) {
+          const action = pendingAction;
+          pendingAction = null;
+          await runAction(action);
+        } else {
+          await refresh();
+        }
+      } catch (e) {
+        $("unlockError").textContent = "Фраза не подошла. Попробуйте ещё раз.";
+      }
+    };
+
+    $("unlockRecovery").onclick = async () => {
+      const key = prompt("Вставьте запасной ключ");
+      if (!key) return;
+      try {
+        await api("/api/unlock", { recovery: key });
+        await refresh();
+      } catch (e) {
+        $("unlockError").textContent = "Запасной ключ не подошёл.";
+      }
+    };
+
+    $("saveRemote").onclick = async () => {
+      $("settingsError").textContent = "";
+      try {
+        await api("/api/remote", { url: $("settingsRemote").value.trim() });
+        $("settingsError").textContent = "Ссылка сохранена.";
+      } catch (e) {
+        $("settingsError").textContent = e.message;
+      }
+    };
+
+    $("changePass").onclick = async () => {
+      $("settingsError").textContent = "";
+      try {
+        await api("/api/passwd", { passphrase: $("newPass").value });
+        $("newPass").value = "";
+        $("settingsError").textContent = "Новая фраза сохранена.";
+      } catch (e) {
+        $("settingsError").textContent = e.message;
+      }
+    };
+
+    $("lockBtn").onclick = async () => {
+      await api("/api/lock", {});
+      $("settingsError").textContent = "Фраза забыта на этом компьютере. В следующий раз NoteSeal спросит её снова.";
+    };
+
+    refresh().catch((e) => {
+      $("setup").classList.remove("hidden");
+      $("setupError").textContent = e.message;
+    });
+  </script>
+</body>
+</html>

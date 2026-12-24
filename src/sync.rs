@@ -3,7 +3,7 @@ use crate::crypto::{self, SecretKey};
 use crate::gitops;
 use crate::keychain;
 use crate::store::{self, Manifest, ManifestEntry, SyncState};
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use chrono::Local;
 use std::collections::BTreeMap;
 use std::fs;
@@ -23,7 +23,7 @@ pub fn init_vault(vault: &Path, store: &Path, passphrase: &str) -> Result<String
 
     let dek = SecretKey::generate();
     let recovery = crypto::recovery_key_generate();
-    let kdf = if std::env::var("MEDEVL_VAULT_FAST_KDF").ok().as_deref() == Some("1") {
+    let kdf = if crate::env::flag("NOTESEAL_FAST_KDF", "MEDEVL_VAULT_FAST_KDF") {
         crypto::KdfParams::fast_for_tests()
     } else {
         crypto::KdfParams::production()
@@ -54,7 +54,7 @@ pub fn unlock(passphrase: Option<&str>, recovery: Option<&str>) -> Result<Secret
         cache_dek(&dek)?;
         return Ok(dek);
     }
-    if std::env::var("MEDEVL_VAULT_USE_KEYCHAIN").ok().as_deref() != Some("0") {
+    if !crate::env::disabled("NOTESEAL_USE_KEYCHAIN", "MEDEVL_VAULT_USE_KEYCHAIN") {
         if let Some(hex_key) = keychain::load_dek()? {
             return SecretKey::from_slice(&hex::decode(hex_key)?);
         }
@@ -96,32 +96,99 @@ pub fn attach(vault: &Path, store: &Path) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Dashboard {
+    pub ready: bool,
+    pub vault_path: Option<String>,
+    pub store_path: Option<String>,
+    pub remote: Option<String>,
+    pub added: usize,
+    pub changed: usize,
+    pub deleted: usize,
+    pub unlocked: bool,
+}
+
+pub fn dashboard() -> Result<Dashboard> {
+    match config::load() {
+        Ok(cfg) => {
+            store::assert_store_ciphertext_only(&cfg.store_path)?;
+            let local = store::hash_vault(&cfg.vault_path)?;
+            let state = store::load_state(&config::state_path()?)?;
+            let mut changed = 0usize;
+            let mut added = 0usize;
+            let mut deleted = 0usize;
+            for (path, hash) in &local {
+                match state.files.get(path) {
+                    Some(old) if old == hash => {}
+                    Some(_) => changed += 1,
+                    None => added += 1,
+                }
+            }
+            for path in state.files.keys() {
+                if !local.contains_key(path) {
+                    deleted += 1;
+                }
+            }
+            let unlocked = if crate::env::disabled("NOTESEAL_USE_KEYCHAIN", "MEDEVL_VAULT_USE_KEYCHAIN")
+            {
+                false
+            } else {
+                keychain::load_dek()?.is_some()
+            };
+            Ok(Dashboard {
+                ready: true,
+                vault_path: Some(cfg.vault_path.display().to_string()),
+                store_path: Some(cfg.store_path.display().to_string()),
+                remote: gitops::remote_url(&cfg.store_path),
+                added,
+                changed,
+                deleted,
+                unlocked,
+            })
+        }
+        Err(_) => Ok(Dashboard {
+            ready: false,
+            vault_path: None,
+            store_path: None,
+            remote: None,
+            added: 0,
+            changed: 0,
+            deleted: 0,
+            unlocked: false,
+        }),
+    }
+}
+
 pub fn status() -> Result<String> {
-    let cfg = config::load()?;
-    store::assert_store_ciphertext_only(&cfg.store_path)?;
-    let local = store::hash_vault(&cfg.vault_path)?;
-    let state = store::load_state(&config::state_path()?)?;
-    let mut changed = 0usize;
-    let mut added = 0usize;
-    let mut deleted = 0usize;
-    for (path, hash) in &local {
-        match state.files.get(path) {
-            Some(old) if old == hash => {}
-            Some(_) => changed += 1,
-            None => added += 1,
-        }
+    let dash = dashboard()?;
+    if !dash.ready {
+        bail!("NoteSeal is not set up yet");
     }
-    for path in state.files.keys() {
-        if !local.contains_key(path) {
-            deleted += 1;
-        }
-    }
-    let (ahead, behind) = gitops::ahead_behind(&cfg.store_path)?;
     Ok(format!(
-        "vault: {}\nstore: {}\nlocal added: {added}\nlocal changed: {changed}\nlocal deleted: {deleted}\ngit ahead: {ahead}\ngit behind: {behind}",
-        cfg.vault_path.display(),
-        cfg.store_path.display()
+        "vault: {}\nstore: {}\nlocal added: {}\nlocal changed: {}\nlocal deleted: {}\nremote: {}",
+        dash.vault_path.unwrap_or_default(),
+        dash.store_path.unwrap_or_default(),
+        dash.added,
+        dash.changed,
+        dash.deleted,
+        dash.remote.unwrap_or_else(|| "not configured".into())
     ))
+}
+
+pub fn default_store_path(vault: &Path) -> Result<PathBuf> {
+    let vault = if vault.is_absolute() {
+        vault.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(vault)
+    };
+    let name = vault
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("notes");
+    let parent = vault
+        .parent()
+        .ok_or_else(|| anyhow!("vault path has no parent directory"))?;
+    Ok(parent.join(format!("{name}-sealed")))
 }
 
 pub fn push(dek: &SecretKey) -> Result<String> {
@@ -257,7 +324,7 @@ pub fn pull(dek: &SecretKey) -> Result<String> {
 }
 
 fn cache_dek(dek: &SecretKey) -> Result<()> {
-    if std::env::var("MEDEVL_VAULT_USE_KEYCHAIN").ok().as_deref() == Some("0") {
+    if crate::env::disabled("NOTESEAL_USE_KEYCHAIN", "MEDEVL_VAULT_USE_KEYCHAIN") {
         return Ok(());
     }
     let _ = keychain::save_dek(&hex::encode(dek.0));
@@ -300,12 +367,12 @@ fn conflict_path(relative: &str, stamp: &str) -> String {
 }
 
 pub fn prompt_passphrase(confirm: bool) -> Result<String> {
-    if let Ok(value) = std::env::var("MEDEVL_VAULT_PASSPHRASE") {
+    if let Some(value) = crate::env::var("NOTESEAL_PASSPHRASE", "MEDEVL_VAULT_PASSPHRASE") {
         return Ok(value);
     }
-    let first = rpassword::prompt_password("Passphrase: ")?;
+    let first = rpassword::prompt_password("Секретная фраза: ")?;
     if confirm {
-        let second = rpassword::prompt_password("Confirm passphrase: ")?;
+        let second = rpassword::prompt_password("Повторите секретную фразу: ")?;
         if first != second {
             bail!("passphrases do not match");
         }
@@ -314,8 +381,8 @@ pub fn prompt_passphrase(confirm: bool) -> Result<String> {
 }
 
 pub fn prompt_recovery() -> Result<String> {
-    if let Ok(value) = std::env::var("MEDEVL_VAULT_RECOVERY") {
+    if let Some(value) = crate::env::var("NOTESEAL_RECOVERY", "MEDEVL_VAULT_RECOVERY") {
         return Ok(value);
     }
-    Ok(rpassword::prompt_password("Recovery key: ")?)
+    Ok(rpassword::prompt_password("Запасной ключ: ")?)
 }

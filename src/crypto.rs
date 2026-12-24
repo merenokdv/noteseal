@@ -202,7 +202,7 @@ pub fn unlock_with_recovery(meta: &VaultMeta, recovery: &str) -> Result<SecretKe
 }
 
 pub fn rewrap_passphrase(meta: &mut VaultMeta, dek: &SecretKey, new_passphrase: &str) -> Result<()> {
-    meta.kdf = if std::env::var("MEDEVL_VAULT_FAST_KDF").ok().as_deref() == Some("1") {
+    meta.kdf = if crate::env::flag("NOTESEAL_FAST_KDF", "MEDEVL_VAULT_FAST_KDF") {
         KdfParams::fast_for_tests()
     } else {
         KdfParams::production()

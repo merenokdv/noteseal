@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use std::process::Command;
 
-const SERVICE: &str = "medevl-vault";
+const SERVICE: &str = "noteseal";
 const ACCOUNT: &str = "dek";
 
 pub fn save_dek(dek_hex: &str) -> Result<()> {

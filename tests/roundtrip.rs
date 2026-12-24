@@ -1,5 +1,5 @@
-use medevl_vault::store;
-use medevl_vault::sync;
+use noteseal::store;
+use noteseal::sync;
 use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -11,10 +11,10 @@ fn env_lock() -> &'static Mutex<()> {
 }
 
 fn setup_env(home: &Path) {
-    std::env::set_var("MEDEVL_VAULT_HOME", home);
-    std::env::set_var("MEDEVL_VAULT_FAST_KDF", "1");
-    std::env::set_var("MEDEVL_VAULT_USE_KEYCHAIN", "0");
-    std::env::set_var("MEDEVL_VAULT_PASSPHRASE", "test-passphrase-1");
+    std::env::set_var("NOTESEAL_HOME", home);
+    std::env::set_var("NOTESEAL_FAST_KDF", "1");
+    std::env::set_var("NOTESEAL_USE_KEYCHAIN", "0");
+    std::env::set_var("NOTESEAL_PASSPHRASE", "test-passphrase-1");
 }
 
 #[test]

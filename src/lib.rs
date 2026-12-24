@@ -1,7 +1,9 @@
 pub mod config;
 pub mod crypto;
+pub mod env;
 pub mod gitops;
 pub mod ignore;
 pub mod keychain;
 pub mod store;
 pub mod sync;
+pub mod ui;

@@ -10,11 +10,11 @@ pub struct AppConfig {
 }
 
 pub fn home_dir() -> Result<PathBuf> {
-    if let Ok(override_home) = std::env::var("MEDEVL_VAULT_HOME") {
+    if let Some(override_home) = crate::env::var("NOTESEAL_HOME", "MEDEVL_VAULT_HOME") {
         return Ok(PathBuf::from(override_home));
     }
     let base = dirs::data_dir().context("cannot resolve application support directory")?;
-    Ok(base.join("medevl-vault"))
+    Ok(base.join("noteseal"))
 }
 
 pub fn config_path() -> Result<PathBuf> {

@@ -22,10 +22,10 @@ pub fn init_repo(store: &Path) -> Result<()> {
     }
     let name = git(store, &["config", "--local", "user.name"]).unwrap_or_default();
     if name.is_empty() {
-        git(store, &["config", "--local", "user.name", "medevl-vault"])?;
+        git(store, &["config", "--local", "user.name", "NoteSeal"])?;
         git(
             store,
-            &["config", "--local", "user.email", "vault@localhost"],
+            &["config", "--local", "user.email", "noteseal@localhost"],
         )?;
     }
     Ok(())
@@ -45,6 +45,10 @@ pub fn has_remote(store: &Path) -> bool {
     git(store, &["remote"])
         .map(|text| text.lines().any(|line| line == "origin"))
         .unwrap_or(false)
+}
+
+pub fn remote_url(store: &Path) -> Option<String> {
+    git(store, &["remote", "get-url", "origin"]).ok().filter(|url| !url.is_empty())
 }
 
 pub fn commit_all(store: &Path, message: &str) -> Result<bool> {

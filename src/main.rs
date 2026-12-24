@@ -1,77 +1,72 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use medevl_vault::sync;
+use noteseal::sync;
+use noteseal::ui;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "medevl-vault", about = "Encrypt a local notes vault for git remotes")]
+#[command(name = "noteseal", about = "Спрятать заметки перед отправкой в git")]
 struct Cli {
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Create keys and an empty encrypted git store
+    /// Открыть понятное окно NoteSeal
+    App,
+    /// Создать ключи и пустое закрытое хранилище
     Init {
-        /// Local plaintext vault. Defaults to the current directory.
         #[arg(long)]
         vault: Option<PathBuf>,
-        /// Encrypted git store. Defaults to a sibling folder named <vault>-encrypted.
         #[arg(long)]
         store: Option<PathBuf>,
     },
-    /// Cache the data key in macOS Keychain
     Unlock {
         #[arg(long)]
         recovery: bool,
     },
-    /// Remove the cached key from Keychain
     Lock,
-    /// Show local and git status
     Status,
-    /// Encrypt local changes, commit, and push if a remote exists
     Push,
-    /// Fetch remote ciphertext and decrypt into the vault
     Pull,
-    /// Point this machine at an existing encrypted store
     Attach {
         #[arg(long)]
         vault: Option<PathBuf>,
         #[arg(long)]
         store: Option<PathBuf>,
     },
-    /// Point the encrypted store at a private git remote
     Remote { url: String },
-    /// Change the vault passphrase
     Passwd,
 }
 
 fn main() {
     if let Err(err) = run() {
-        eprintln!("error: {err:#}");
+        eprintln!("Ошибка: {err:#}");
         std::process::exit(1);
     }
 }
 
 fn run() -> Result<()> {
     let cli = Cli::parse();
-    match cli.command {
+    match cli.command.unwrap_or(Commands::App) {
+        Commands::App => ui::launch(),
         Commands::Init { vault, store } => {
             let vault = match vault {
                 Some(path) => path,
-                None => std::env::current_dir().context("cannot read current directory")?,
+                None => std::env::current_dir().context("не могу прочитать текущую папку")?,
             };
             let store = match store {
                 Some(path) => path,
-                None => default_store_path(&vault)?,
+                None => sync::default_store_path(&vault)?,
             };
             let passphrase = sync::prompt_passphrase(true)?;
             let recovery = sync::init_vault(&vault, &store, &passphrase)?;
-            println!("Encrypted store created at {}", store.display());
-            println!("Save this recovery key offline. It is shown only once:");
+            println!("Закрытая папка создана: {}", store.display());
+            println!("Запасной ключ показывается один раз. Сохраните его:");
             println!("{recovery}");
-            println!("Next: medevl-vault push");
+            println!("Дальше: noteseal push");
+            Ok(())
         }
         Commands::Unlock { recovery } => {
             if recovery {
@@ -81,67 +76,57 @@ fn run() -> Result<()> {
                 let passphrase = sync::prompt_passphrase(false)?;
                 sync::unlock(Some(&passphrase), None)?;
             }
-            println!("Vault unlocked");
+            println!("NoteSeal открыт");
+            Ok(())
         }
         Commands::Lock => {
             sync::lock()?;
-            println!("Vault locked");
+            println!("Фраза забыта на этом компьютере");
+            Ok(())
         }
         Commands::Status => {
             println!("{}", sync::status()?);
+            Ok(())
         }
         Commands::Push => {
             let dek = unlock_interactive()?;
             println!("{}", sync::push(&dek)?);
+            Ok(())
         }
         Commands::Pull => {
             let dek = unlock_interactive()?;
             println!("{}", sync::pull(&dek)?);
+            Ok(())
         }
         Commands::Attach { vault, store } => {
             let vault = match vault {
                 Some(path) => path,
-                None => std::env::current_dir().context("cannot read current directory")?,
+                None => std::env::current_dir().context("не могу прочитать текущую папку")?,
             };
             let store = match store {
                 Some(path) => path,
-                None => default_store_path(&vault)?,
+                None => sync::default_store_path(&vault)?,
             };
             sync::attach(&vault, &store)?;
-            println!("Attached vault {} to store {}", vault.display(), store.display());
-            println!("Next: medevl-vault unlock && medevl-vault pull");
+            println!("Папка подключена");
+            Ok(())
         }
         Commands::Remote { url } => {
             sync::set_remote(&url)?;
-            println!("Remote set to {url}");
+            println!("Ссылка сохранена");
+            Ok(())
         }
         Commands::Passwd => {
             let dek = unlock_interactive()?;
             let new_passphrase = sync::prompt_passphrase(true)?;
             sync::change_passphrase(&dek, &new_passphrase)?;
-            println!("Passphrase updated");
+            println!("Новая фраза сохранена");
+            Ok(())
         }
     }
-    Ok(())
 }
 
-fn default_store_path(vault: &std::path::Path) -> Result<PathBuf> {
-    let vault = if vault.is_absolute() {
-        vault.to_path_buf()
-    } else {
-        std::env::current_dir()?.join(vault)
-    };
-    let name = vault
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("vault");
-    let parent = vault
-        .parent()
-        .context("vault path has no parent directory")?;
-    Ok(parent.join(format!("{name}-encrypted")))
-}
-
-fn unlock_interactive() -> Result<medevl_vault::crypto::SecretKey> {
+fn unlock_interactive() -> Result<noteseal::crypto::SecretKey> {
     match sync::unlock(None, None) {
         Ok(dek) => Ok(dek),
         Err(_) => {

@@ -1,19 +1,18 @@
-# medevl-vault
+# NoteSeal
 
-CLI на Rust: локальные заметки остаются обычными файлами, в git уходит только ciphertext.
+NoteSeal прячет папку с заметками перед отправкой в git.
 
-Подробная инструкция: [HOWTO.md](HOWTO.md)
+На компьютере заметки остаются обычными файлами. В GitHub уходит только закрытая копия. Без вашей секретной фразы её нельзя прочитать.
 
-## Коротко
+Исходный код программы можно публиковать. Закрытые заметки держите в private-репозитории.
+
+## Самый простой способ
 
 ```bash
 cargo install --path .
-cd ~/medevl
-medevl-vault init
-medevl-vault push
-medevl-vault remote git@github.com:USER/medevl-encrypted.git
-medevl-vault push
-medevl-vault pull
+noteseal
 ```
 
-Исходный код программы можно публиковать. Репозиторий с зашифрованными заметками держите private. Passphrase и recovery key в git не кладите.
+Откроется окно. Дальше программа проведёт по шагам.
+
+Подробно для людей: [HOWTO.md](HOWTO.md)
