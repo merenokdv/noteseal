@@ -1,0 +1,321 @@
+use crate::config::{self, AppConfig};
+use crate::crypto::{self, SecretKey};
+use crate::gitops;
+use crate::keychain;
+use crate::store::{self, Manifest, ManifestEntry, SyncState};
+use anyhow::{bail, Result};
+use chrono::Local;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub fn init_vault(vault: &Path, store: &Path, passphrase: &str) -> Result<String> {
+    if passphrase.len() < 12 {
+        bail!("passphrase must be at least 12 characters");
+    }
+    config::assert_paths(vault, store)?;
+    if store::meta_path(store).exists() {
+        bail!("encrypted store is already initialized");
+    }
+    fs::create_dir_all(store)?;
+    store::write_store_gitignore(store)?;
+    gitops::init_repo(store)?;
+
+    let dek = SecretKey::generate();
+    let recovery = crypto::recovery_key_generate();
+    let kdf = if std::env::var("MEDEVL_VAULT_FAST_KDF").ok().as_deref() == Some("1") {
+        crypto::KdfParams::fast_for_tests()
+    } else {
+        crypto::KdfParams::production()
+    };
+    let meta = crypto::new_meta(passphrase, &dek, &recovery, kdf)?;
+    store::write_meta(store, &meta)?;
+    store::write_manifest(store, &dek, &Manifest { version: 1, files: BTreeMap::new() })?;
+    gitops::commit_all(store, "vault: initialize encrypted store")?;
+
+    config::save(&AppConfig {
+        vault_path: vault.to_path_buf(),
+        store_path: store.to_path_buf(),
+    })?;
+    cache_dek(&dek)?;
+    Ok(recovery)
+}
+
+pub fn unlock(passphrase: Option<&str>, recovery: Option<&str>) -> Result<SecretKey> {
+    let cfg = config::load()?;
+    let meta = store::read_meta(&cfg.store_path)?;
+    if let Some(recovery) = recovery {
+        let dek = crypto::unlock_with_recovery(&meta, recovery)?;
+        cache_dek(&dek)?;
+        return Ok(dek);
+    }
+    if let Some(passphrase) = passphrase {
+        let dek = crypto::unlock_with_passphrase(&meta, passphrase)?;
+        cache_dek(&dek)?;
+        return Ok(dek);
+    }
+    if std::env::var("MEDEVL_VAULT_USE_KEYCHAIN").ok().as_deref() != Some("0") {
+        if let Some(hex_key) = keychain::load_dek()? {
+            return SecretKey::from_slice(&hex::decode(hex_key)?);
+        }
+    }
+    bail!("vault is locked; pass a passphrase");
+}
+
+pub fn lock() -> Result<()> {
+    keychain::delete_dek()
+}
+
+pub fn change_passphrase(dek: &SecretKey, new_passphrase: &str) -> Result<()> {
+    if new_passphrase.len() < 12 {
+        bail!("passphrase must be at least 12 characters");
+    }
+    let cfg = config::load()?;
+    let mut meta = store::read_meta(&cfg.store_path)?;
+    crypto::rewrap_passphrase(&mut meta, dek, new_passphrase)?;
+    store::write_meta(&cfg.store_path, &meta)?;
+    gitops::commit_all(&cfg.store_path, "vault: rotate passphrase")?;
+    Ok(())
+}
+
+pub fn set_remote(url: &str) -> Result<()> {
+    let cfg = config::load()?;
+    gitops::add_remote(&cfg.store_path, url)?;
+    Ok(())
+}
+
+pub fn attach(vault: &Path, store: &Path) -> Result<()> {
+    config::assert_paths(vault, store)?;
+    if !store::meta_path(store).exists() {
+        bail!("encrypted store is not initialized");
+    }
+    config::save(&AppConfig {
+        vault_path: vault.to_path_buf(),
+        store_path: store.to_path_buf(),
+    })?;
+    Ok(())
+}
+
+pub fn status() -> Result<String> {
+    let cfg = config::load()?;
+    store::assert_store_ciphertext_only(&cfg.store_path)?;
+    let local = store::hash_vault(&cfg.vault_path)?;
+    let state = store::load_state(&config::state_path()?)?;
+    let mut changed = 0usize;
+    let mut added = 0usize;
+    let mut deleted = 0usize;
+    for (path, hash) in &local {
+        match state.files.get(path) {
+            Some(old) if old == hash => {}
+            Some(_) => changed += 1,
+            None => added += 1,
+        }
+    }
+    for path in state.files.keys() {
+        if !local.contains_key(path) {
+            deleted += 1;
+        }
+    }
+    let (ahead, behind) = gitops::ahead_behind(&cfg.store_path)?;
+    Ok(format!(
+        "vault: {}\nstore: {}\nlocal added: {added}\nlocal changed: {changed}\nlocal deleted: {deleted}\ngit ahead: {ahead}\ngit behind: {behind}",
+        cfg.vault_path.display(),
+        cfg.store_path.display()
+    ))
+}
+
+pub fn push(dek: &SecretKey) -> Result<String> {
+    let cfg = config::load()?;
+    store::assert_store_ciphertext_only(&cfg.store_path)?;
+    let (_, behind) = gitops::ahead_behind(&cfg.store_path)?;
+    if behind > 0 {
+        bail!("remote has new commits; run pull first");
+    }
+
+    let files = store::scan_vault(&cfg.vault_path)?;
+    let mut manifest = store::read_manifest(&cfg.store_path, dek)?;
+    let mut next_files = BTreeMap::new();
+    let mut encrypted = 0usize;
+    let mut unchanged = 0usize;
+
+    for (path, bytes) in &files {
+        let sha = crypto::sha256_hex(bytes);
+        if let Some(existing) = manifest.files.get(path) {
+            if existing.sha256 == sha && store::blob_path(&cfg.store_path, &existing.blob).exists() {
+                next_files.insert(path.clone(), existing.clone());
+                unchanged += 1;
+                continue;
+            }
+        }
+        let blob = store::write_blob(&cfg.store_path, dek, path, bytes)?;
+        next_files.insert(
+            path.clone(),
+            ManifestEntry {
+                blob,
+                sha256: sha,
+                size: bytes.len() as u64,
+            },
+        );
+        encrypted += 1;
+    }
+
+    for (path, entry) in &manifest.files {
+        if !next_files.contains_key(path) {
+            store::delete_blob(&cfg.store_path, &entry.blob)?;
+        }
+    }
+
+    manifest.files = next_files;
+    store::write_manifest(&cfg.store_path, dek, &manifest)?;
+    store::assert_store_ciphertext_only(&cfg.store_path)?;
+
+    let committed = gitops::commit_all(&cfg.store_path, "vault: sync encrypted snapshot")?;
+    gitops::push(&cfg.store_path)?;
+
+    let mut state = SyncState::default();
+    for (path, entry) in &manifest.files {
+        state.files.insert(path.clone(), entry.sha256.clone());
+    }
+    store::save_state(&config::state_path()?, &state)?;
+
+    Ok(format!(
+        "encrypted: {encrypted}\nunchanged: {unchanged}\ncommitted: {committed}\nremote: {}",
+        if gitops::has_remote(&cfg.store_path) {
+            "pushed"
+        } else {
+            "not configured"
+        }
+    ))
+}
+
+pub fn pull(dek: &SecretKey) -> Result<String> {
+    let cfg = config::load()?;
+    gitops::pull_ff(&cfg.store_path)?;
+    store::assert_store_ciphertext_only(&cfg.store_path)?;
+    let manifest = store::read_manifest(&cfg.store_path, dek)?;
+    let local = store::scan_vault(&cfg.vault_path)?;
+    let state_path = config::state_path()?;
+    let state = store::load_state(&state_path)?;
+    let stamp = Local::now().format("%Y%m%d-%H%M%S").to_string();
+
+    let mut written = 0usize;
+    let mut conflicts = 0usize;
+    let mut removed = 0usize;
+
+    for (path, entry) in &manifest.files {
+        let plaintext = store::read_blob(&cfg.store_path, dek, &entry.blob)?;
+        let remote_sha = crypto::sha256_hex(&plaintext);
+        match local.get(path) {
+            None => {
+                write_vault_file(&cfg.vault_path, path, &plaintext)?;
+                written += 1;
+            }
+            Some(local_bytes) => {
+                let local_sha = crypto::sha256_hex(local_bytes);
+                if local_sha == remote_sha {
+                    continue;
+                }
+                let last = state.files.get(path);
+                let local_dirty = last.map(|sha| sha != &local_sha).unwrap_or(true);
+                if local_dirty {
+                    let conflict = conflict_path(path, stamp.as_str());
+                    write_vault_file(&cfg.vault_path, &conflict, &plaintext)?;
+                    conflicts += 1;
+                } else {
+                    write_vault_file(&cfg.vault_path, path, &plaintext)?;
+                    written += 1;
+                }
+            }
+        }
+    }
+
+    for path in local.keys() {
+        if manifest.files.contains_key(path) {
+            continue;
+        }
+        if let Some(last) = state.files.get(path) {
+            let local_sha = crypto::sha256_hex(local.get(path).unwrap());
+            if &local_sha == last {
+                let full = cfg.vault_path.join(path);
+                if full.exists() {
+                    fs::remove_file(full)?;
+                    removed += 1;
+                }
+            }
+        }
+    }
+
+    let mut new_state = SyncState::default();
+    for (path, entry) in &manifest.files {
+        new_state.files.insert(path.clone(), entry.sha256.clone());
+    }
+    store::save_state(&state_path, &new_state)?;
+
+    Ok(format!(
+        "written: {written}\nconflicts: {conflicts}\nremoved: {removed}"
+    ))
+}
+
+fn cache_dek(dek: &SecretKey) -> Result<()> {
+    if std::env::var("MEDEVL_VAULT_USE_KEYCHAIN").ok().as_deref() == Some("0") {
+        return Ok(());
+    }
+    let _ = keychain::save_dek(&hex::encode(dek.0));
+    Ok(())
+}
+
+fn write_vault_file(vault: &Path, relative: &str, bytes: &[u8]) -> Result<()> {
+    let path = safe_join(vault, relative)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, bytes)?;
+    Ok(())
+}
+
+fn safe_join(vault: &Path, relative: &str) -> Result<PathBuf> {
+    if relative.contains("..") {
+        bail!("refusing path with ..");
+    }
+    Ok(vault.join(relative))
+}
+
+fn conflict_path(relative: &str, stamp: &str) -> String {
+    let path = Path::new(relative);
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file");
+    let ext = path.extension().and_then(|s| s.to_str());
+    let parent = path.parent().and_then(|p| p.to_str()).unwrap_or("");
+    let name = match ext {
+        Some(ext) => format!("{stem}.remote-conflict-{stamp}.{ext}"),
+        None => format!("{stem}.remote-conflict-{stamp}"),
+    };
+    if parent.is_empty() {
+        name
+    } else {
+        format!("{parent}/{name}")
+    }
+}
+
+pub fn prompt_passphrase(confirm: bool) -> Result<String> {
+    if let Ok(value) = std::env::var("MEDEVL_VAULT_PASSPHRASE") {
+        return Ok(value);
+    }
+    let first = rpassword::prompt_password("Passphrase: ")?;
+    if confirm {
+        let second = rpassword::prompt_password("Confirm passphrase: ")?;
+        if first != second {
+            bail!("passphrases do not match");
+        }
+    }
+    Ok(first)
+}
+
+pub fn prompt_recovery() -> Result<String> {
+    if let Ok(value) = std::env::var("MEDEVL_VAULT_RECOVERY") {
+        return Ok(value);
+    }
+    Ok(rpassword::prompt_password("Recovery key: ")?)
+}
